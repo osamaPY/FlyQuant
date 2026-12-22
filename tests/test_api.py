@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
+from flyquant import api
 from flyquant.api import ROOT, RUN_DIR, STATIC, app, health
 
 client = TestClient(app)
@@ -271,3 +272,14 @@ def test_invalid_api_paths_do_not_expose_server_traces():
     assert response.status_code == 404
     assert "Traceback" not in response.text
     assert str(Path.home()) not in response.text
+
+
+@needs_run
+def test_the_live_connection_is_only_for_our_own_page_and_not_for_ever(monkeypatch):
+    with pytest.raises(WebSocketDisconnect), client.websocket_connect("/ws/demo", headers={"origin": "https://another-site.example"}) as websocket:
+        websocket.receive_json()
+    monkeypatch.setattr(api, "IDLE", 0.2)
+    with client.websocket_connect("/ws/demo", headers={"origin": "http://testserver"}) as websocket:
+        assert websocket.receive_json()["type"] == "stream.ready"
+        with pytest.raises(WebSocketDisconnect):
+            websocket.receive_json()

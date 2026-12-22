@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
+from websockets.exceptions import InvalidStatus
 from websockets.sync.client import connect
 
 SITE = sys.argv[1].rstrip("/")
@@ -50,11 +51,21 @@ for path, inside in PARTS.items():
 for path in PRIVATE:
     status, _ = get(path)
     note(status in (400, 403, 404), f"{path} is not public ({status})")
-with connect(SITE.replace("http", "ws", 1) + "/ws/demo", open_timeout=60) as line:
+with connect(SITE.replace("http", "ws", 1) + "/ws/demo", origin=SITE, open_timeout=60) as line:
     for command in ({"action": "seek", "index": 100}, {"action": "step"}):
         line.send(json.dumps(command))
     heard = [line.recv(timeout=30) for _ in range(6)]
     note(any(isinstance(part, bytes) for part in heard) and '"portfolio.updated"' in heard[-1], "the live connection replays a day")
+try:
+    with connect(SITE.replace("http", "ws", 1) + "/ws/demo", origin="https://another-site.example", open_timeout=60):
+        note(False, "another website can use the live connection")
+except InvalidStatus:
+    note(True, "another website cannot use the live connection")
+try:
+    urllib.request.urlopen(urllib.request.Request(SITE + "/api/idea", b'{"words": "buy after three red days"}', {"Content-Type": "application/json", "User-Agent": "site-check"}), timeout=60)
+    note(False, "a script can ask the language model")
+except urllib.error.HTTPError as error:
+    note(error.code == 403, f"a simple script cannot ask the language model ({error.code})")
 status, idea = get("/api/idea")
 print("The language model is", "connected." if json.loads(unpack(idea))["on"] else "NOT connected (DEEPSEEK_API_KEY is missing). The final test then offers ready ideas only.")
 raise SystemExit(f"{len(problems)} problems" if problems else None)

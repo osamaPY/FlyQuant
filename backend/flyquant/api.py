@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import math
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import numpy as np
 import pandas as pd
@@ -24,6 +26,7 @@ PROCESSED = ROOT / "data" / "processed"
 CONFIG = ROOT / "configs" / "default.yaml"
 RUN_DIR = ROOT / "runs" / "trained-001"
 STATIC = Path(__file__).resolve().parent / "static"
+IDLE = 120.0  # seconds a silent live connection may stay open
 BRAIN_FILES = ("selected_nodes.parquet", "selected_edges.parquet", "neuron_master.parquet", "brain.bin.gz", "brain.json")
 RUN_FILES = ("events.jsonl", "metrics.json", "manifest.json", "training.npz", "peaks.npy", "lessons.json", "report.json")
 
@@ -42,7 +45,8 @@ async def security_headers(request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; base-uri 'none'; form-action 'none'"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
     return response
 
 
@@ -240,6 +244,16 @@ def prices() -> dict[str, Any]:
     return _prices(_raw("bitcoin.csv"), _raw("ether.csv"))
 
 
+def _visitor(request: Request) -> str:
+    """Who asks. Behind Vercel the first header is the real address, and visitors cannot fake it there. One home has a whole /64 of IPv6."""
+    address = request.headers.get("x-forwarded-for", "").split(",")[0].strip() or (request.client.host if request.client else "")
+    try:
+        found = ipaddress.ip_address(address)
+    except ValueError:
+        return "unknown"
+    return str(ipaddress.ip_network((found, 64), strict=False)) if found.version == 6 else str(found)
+
+
 class Idea(BaseModel):
     words: str = Field(min_length=1, max_length=300)
 
@@ -253,13 +267,14 @@ def building_blocks() -> dict[str, Any]:
 @app.post("/api/idea")
 def turn_into_a_rule(asked: Idea, request: Request) -> dict[str, Any]:
     """Words in, a rule out. See idea.py."""
-    # Every idea costs a little, so only this page may ask. Browsers say which page a request comes from.
-    if request.headers.get("sec-fetch-site", "same-origin") != "same-origin":
+    # Every idea costs a little, so only this page may ask. Browsers say which page a request comes from. A script can lie about it,
+    # so the real protection are the limits in idea.py.
+    if request.headers.get("sec-fetch-site") != "same-origin":
         raise HTTPException(status_code=403, detail="Only the FlyQuant page may ask.")
     if not idea.ready():
         raise HTTPException(status_code=503, detail="No language model is connected. The README says how to switch it on.")
     try:
-        return idea.translate(asked.words)
+        return idea.translate(asked.words, _visitor(request))
     except idea.Silent as reason:
         raise HTTPException(status_code=502, detail=str(reason)) from None
 
@@ -271,6 +286,10 @@ def order_book() -> FileResponse:
 
 @app.websocket("/ws/demo")
 async def demo_stream(websocket: WebSocket) -> None:
+    origin = websocket.headers.get("origin")
+    if origin and urlsplit(origin).netloc != websocket.headers.get("host"):  # another website wants to use this server
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     try:
         run = _run()
@@ -299,9 +318,12 @@ async def demo_stream(websocket: WebSocket) -> None:
         while True:
             message = None
             try:
-                message = await asyncio.wait_for(websocket.receive_json(), timeout=interval if playing else None)
+                message = await asyncio.wait_for(websocket.receive_json(), timeout=interval if playing else IDLE)
                 action = message.get("action") if isinstance(message, dict) else None
             except TimeoutError:
+                if not playing:  # nobody asks any more; the page dials again when it needs a day
+                    await websocket.close()
+                    return
                 action = "step"
             if action in ("play", "step"):
                 playing = playing or action == "play"

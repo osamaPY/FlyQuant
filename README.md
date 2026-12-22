@@ -53,7 +53,9 @@ That translation is the only thing the language model does. It writes nothing yo
 
 How good is it? `scripts/grade_translator.py` asks it 80 ideas in eight languages. The instructions were improved with 60 of them at hand, and 59 of those came out right. The other 20 were asked only once, after the last change, and all 20 were right.
 
-**Switch it on:** put a [DeepSeek](https://platform.deepseek.com) key in the file `.flyquant/deepseek.key` in your home folder, or in the environment variable `DEEPSEEK_API_KEY`. An idea costs less than a tenth of a cent. Only what you type is sent there, and the key never leaves the server. Without a key you choose one of five ready ideas and change its numbers. Any other server that speaks the same language works too: set `FLYQUANT_LLM_URL` and `FLYQUANT_LLM_MODEL`.
+**Switch it on:** put a [DeepSeek](https://platform.deepseek.com) key in the file `.flyquant/deepseek.key` in your home folder, or in the environment variable `DEEPSEEK_API_KEY`. An idea costs less than a tenth of a cent. Only what you type is sent there, and the key never leaves the server. Without a key you choose one of five ready ideas and change its numbers. Any other server that speaks the same language works too: set `FLYQUANT_LLM_URL` and `FLYQUANT_LLM_MODEL`, and `FLYQUANT_LLM_FLOOR` to 0.
+
+**Nobody can spend your money:** one visitor gets 4 new ideas a minute and 15 a day, everybody together 150 a day for each running server. The same idea twice costs nothing, and with less than $20 left in the account nobody can ask at all. Whatever somebody talks the model into, only blocks and numbers come out, so it is no free chatbot either.
 
 ## What is real, and what is not
 

@@ -50,7 +50,27 @@ Finally open the site on a laptop and on a phone, play the first lesson, "One da
 
 ## 3. Protect the money
 
-Every idea a visitor types costs the owner up to $0.0006 at DeepSeek. The server stops at 20 ideas a minute and 500 a day, but Vercel may run several servers at once. So add one firewall rule in the Vercel dashboard: rate limit, path `/api/idea`, method POST, 10 requests per minute for each IP address. It is one rule, which the free plan allows.
+Do not skip this part, and do not raise any of these numbers without asking the owner.
+
+What the server does by itself (`backend/flyquant/idea.py`):
+
+| Limit | Value |
+|---|---|
+| One visitor | 4 new ideas a minute, 15 a day |
+| All visitors together | 10 a minute, 150 a day |
+| Length | 300 characters in, 350 tokens out, one retry |
+| The same idea again | answered from memory, costs nothing |
+| **Floor** | below $20 in the DeepSeek account nobody can ask, and also when the account cannot be read |
+
+The first limits count for each running copy of the server, and Vercel may run several. The floor counts for all of them, because they look at the same account. It is checked every 5 minutes. To change it, set `FLYQUANT_LLM_FLOOR` in Vercel to an amount in US dollars. Everything else that uses the same DeepSeek account brings it closer to the floor, too.
+
+What has to be done by hand:
+
+1. **Vercel firewall.** Add one rate limit rule: path `/api/idea`, method POST, 5 requests in 60 seconds for each IP address, then deny. The free plan allows one such rule.
+2. **DeepSeek.** The owner should make a separate key just for this site. Then it can be deleted at any time without breaking anything else. If the account offers automatic top-ups, leave them off.
+3. **Vercel Pro only:** set a budget in Spend Management and switch on "Pause production deployments". A budget alone only sends a message.
+
+**Emergency stop:** `vercel env rm DEEPSEEK_API_KEY production`, then `vercel deploy --prod`. Or delete the key at DeepSeek, which works at once. The site keeps running with its five ready ideas.
 
 ## 4. The domain from Namecheap
 
@@ -69,6 +89,7 @@ Every idea a visitor types costs the owner up to $0.0006 at DeepSeek. The server
 | The page stays at "Waking the flies" | Look at the runtime logs. The first visit after a deployment takes some seconds longer. |
 | The build says the function is too big | Something new was added to `dependencies` in `pyproject.toml`. About 400 of 500 MB are in use. |
 | "One day" loses its connection | Vercel ends a connection after 5 minutes, and the page dials again by itself. If it still fails, check that Fluid compute is on. |
+| "Typing your own idea is switched off right now" | The DeepSeek account is below the floor, or cannot be read. See part 3. |
 | The final test only offers ready ideas | `DEEPSEEK_API_KEY` is missing in Production. Add it, then deploy again. |
 
 This guide was checked against Vercel's documentation in December 2026, and the exact list of uploaded files was tested on this computer. Nobody has deployed it to Vercel yet. If the documentation says something else today, believe the documentation.

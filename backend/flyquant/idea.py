@@ -13,16 +13,27 @@ import json
 import math
 import os
 import sys
+import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections import deque
 from pathlib import Path
 from typing import Any
 
 KEY_FILE = Path.home() / ".flyquant" / "deepseek.key"
-PER_MINUTE, PER_DAY = 20, 500  # every idea costs a little, so a stranger cannot spend more than some cents a day
-asked: deque[float] = deque(maxlen=PER_DAY)
+
+# Every idea costs the owner a little, so strangers get little of it. These limits count per running server; the floor counts for all of them.
+EACH_MINUTE, EACH_DAY = 4, 15  # for one visitor
+PER_MINUTE, PER_DAY = 10, 150  # for all visitors together
+FLOOR = 20.0  # US dollars. With less than this left in the account, nobody can ask. FLYQUANT_LLM_FLOOR changes it, 0 switches the check off
+FLOOR_EVERY = 300  # seconds between two looks at the account
+LONGEST = 350  # tokens in one answer; a rule needs about 70
+asked: deque[tuple[float, str]] = deque(maxlen=PER_DAY)  # when, and by whom
+answers: dict[str, dict[str, Any]] = {}  # the same idea again costs nothing
+account = {"seen": -math.inf, "enough": False}
+gate = threading.Lock()
 
 # Everything a rule can say. A number has a lowest value, a highest value and a step, and the page builds its sliders from them.
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -45,6 +56,7 @@ BLOCKS: dict[str, tuple[str, dict[str, tuple[Any, ...]]]] = {
 }
 SIDES = ("own", "fall", "out")
 RULE = {"keep": DAYS, "win": (1, 200, 1), "lose": (1, 90, 1), "size": (0.25, 3, 0.25)}
+NUMBERS = ("percent", "days", "fast", "slow", "times", "keep", "win", "lose", "size")
 NO = {
     "future": "it needs to know the future, like buying at the lowest point of the year or selling just before a crash",
     "news": "it needs something that is neither an old price nor the calendar, like news, tweets, interest rates or what other people do",
@@ -106,6 +118,38 @@ def ready() -> bool:
     return bool(settings()[2])
 
 
+def _enough() -> bool:
+    """Is there more money in the account than the floor? If nobody can tell, the answer is no."""
+    floor = float(os.environ.get("FLYQUANT_LLM_FLOOR", FLOOR))
+    if floor <= 0:
+        return True
+    if time.monotonic() - account["seen"] > FLOOR_EVERY:
+        url, _, key = settings()
+        request = urllib.request.Request(urllib.parse.urljoin(url, "/user/balance"), headers={"Authorization": f"Bearer {key}"})
+        try:
+            with urllib.request.urlopen(request, timeout=10) as response:
+                left = sum(float(part["total_balance"]) for part in json.load(response)["balance_infos"] if part["currency"] == "USD")
+        except (OSError, ValueError, KeyError, TypeError):
+            left = 0.0
+        account.update(seen=time.monotonic(), enough=left > floor)
+    return account["enough"]
+
+
+def _admit(who: str) -> None:
+    """Count this idea, or say why it has to wait."""
+    with gate:
+        now = time.monotonic()
+        day = [by for when, by in asked if now - when < 86_400]
+        minute = [by for when, by in asked if now - when < 60]
+        if len(minute) >= PER_MINUTE or minute.count(who) >= EACH_MINUTE:
+            raise Silent("Those were a lot of ideas at once. Wait a minute, then go on.")
+        if len(day) >= PER_DAY or day.count(who) >= EACH_DAY:
+            raise Silent("No more new ideas today. Come back tomorrow.")
+        if not _enough():
+            raise Silent("Typing your own idea is switched off right now.")
+        asked.append((now, who))
+
+
 def _number(name: str, value: Any, limits: tuple[float, float, float]) -> float | int:
     if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
         raise ValueError(f'"{name}" must be a number')
@@ -158,13 +202,14 @@ def check(answer: Any) -> dict[str, Any]:
         "otherwise": rule["otherwise"],
         **early,
         "size": _number("size", rule.get("size", 1), RULE["size"]),
-        "guessed": [name for name in guessed if isinstance(name, str)][:12] if isinstance(guessed, list) else [],
+        # Only names we know. Any other text would turn this into a free chatbot.
+        "guessed": [name for name in NUMBERS if name in guessed] if isinstance(guessed, list) else [],
     }}
 
 
 def _ask(messages: list[dict[str, str]]) -> str:
     url, model, key = settings()
-    body = {"model": model, "messages": messages, "max_tokens": 500, "temperature": 0, "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"}}
+    body = {"model": model, "messages": messages, "max_tokens": LONGEST, "temperature": 0, "response_format": {"type": "json_object"}, "thinking": {"type": "disabled"}}
     request = urllib.request.Request(url, json.dumps(body).encode(), {"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -175,19 +220,21 @@ def _ask(messages: list[dict[str, str]]) -> str:
         raise Silent("DeepSeek did not answer. Try again in a moment.") from None
 
 
-def translate(words: str) -> dict[str, Any]:
+def translate(words: str, who: str = "") -> dict[str, Any]:
     """Words in, a checked rule out: {"rule": ...}, or {"no": reason} if no rule can say it."""
-    now = time.monotonic()
-    if len(asked) >= PER_MINUTE and now - asked[-PER_MINUTE] < 60:
-        raise Silent("Those were a lot of ideas at once. Wait a minute, then go on.")
-    if len(asked) == PER_DAY and now - asked[0] < 86_400:
-        raise Silent("No more new ideas today. Pick one of the ready ones, or come back tomorrow.")
-    asked.append(now)
+    same = " ".join(words.split()).casefold()
+    if same in answers:
+        return answers[same]
+    _admit(who)
     messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": words}]
     for _ in range(2):
         answer = _ask(messages)
         try:
-            return check(json.loads(answer))
+            clean = check(json.loads(answer))
+            if len(answers) >= 1000:
+                answers.clear()
+            answers[same] = clean
+            return clean
         except ValueError as problem:  # broken JSON is one, too
             messages += [{"role": "assistant", "content": answer}, {"role": "user", "content": f"That is not valid: {problem}. Answer again with JSON only."}]
     return {"no": "unclear"}
