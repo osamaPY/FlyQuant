@@ -1,0 +1,88 @@
+# ============================================================================
+# FlyQuant configuration
+# ----------------------------------------------------------------------------
+# The subgraph selection rules live here as DATA, not as code. The notebook
+# reads this file and applies it, so the mapping is frozen in one place and
+# nothing about which neurons are used is decided inside a script.
+#
+# Traced from the real annotations in data/processed/neuron_master.parquet.
+# Everything below is a RULE. No neuron ID is written down anywhere.
+# ============================================================================
+
+# ---------------------------------------------------------------------------
+# Which annotated populations may be used as the three input channels and the
+# three output channels. A rule is a conjunction of field tests:
+#
+#   subsystem    the visual channel recorded by visual_neuron_types.csv
+#   super_class  broad anatomy from classification.csv
+#   name_token   the first dotted segment of names.csv, e.g. "GNG" from
+#                "GNG.3225" - for descending neurons this names the projection
+#                target (GNG = gnathal ganglion, IPS/SPS = posterior slope)
+# ---------------------------------------------------------------------------
+pools:
+  input:
+    luminance:
+      subsystem: ["Luminance"]
+    motion:
+      subsystem: ["Motion"]
+    on_off:
+      subsystem: ["ON", "OFF"]
+
+  output:
+    gng:
+      super_class: "descending"
+      name_token: "GNG"
+    ips:
+      super_class: "descending"
+      name_token: "IPS"
+    sps:
+      super_class: "descending"
+      name_token: "SPS"
+
+# ---------------------------------------------------------------------------
+# THE FROZEN MAPPING
+# ---------------------------------------------------------------------------
+# Which real population carries which fake financial meaning.
+#
+# This was chosen by analogy BEFORE any backtest was run, and it is not tuned:
+#
+#   return      -> luminance   overall light level      ~ price level
+#   momentum    -> motion      the motion channel       ~ trend / direction
+#   volatility  -> on_off      the change detectors     ~ how fast things move
+#
+# The analogy is decorative. The fly has no opinion about Bitcoin, and the
+# BUY / HOLD / SELL labels carry no motor meaning: "gng", "ips" and "sps" are
+# three projection targets of descending neurons, picked because they are the
+# three largest labelled families. Read the output as three named populations,
+# never as a biological decision.
+# ---------------------------------------------------------------------------
+mapping:
+  input:
+    return: luminance
+    momentum: motion
+    volatility: on_off
+  output:
+    buy: gng
+    hold: ips
+    sell: sps
+
+# ---------------------------------------------------------------------------
+# How big the subgraph is allowed to get.
+# ---------------------------------------------------------------------------
+# The whole brain is 139,255 neurons and 3,732,460 edges. 1,305 of those
+# neurons are descending (the fly's output), but one backwards hop from them
+# already lands on 12,327 relay neurons - the fan-in is enormous. So the graph
+# is built outwards from the output and cut by edge strength at every layer.
+#
+#   relay_pool_size  how many relay neurons survive the cut
+#   input_pool_size  how many neurons per input channel survive the cut
+#
+# Everything else in the selection is the strongest edges available, which is
+# what makes the result reproducible: rank, cut, keep.
+# ---------------------------------------------------------------------------
+selection:
+  relay_pool_size: 1800
+  input_pool_size: 250
+  # Used only by the verification step: how many hops an input channel is
+  # allowed to prove it can reach an output channel inside the selection.
+  control_hops: 4

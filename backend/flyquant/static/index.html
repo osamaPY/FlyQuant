@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>FlyQuant: a fruit fly teaches you to think like a quant</title>
+  <meta name="description" content="Learn quant trading from zero in small 3D lessons: real Bitcoin data, real maths, and the wiring of one real fly brain.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%AA%B0%3C/text%3E%3C/svg%3E">
+  <link rel="preload" href="/assets/vendor/bagel-fat-one.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/api/run/demo" as="fetch" crossorigin>
+  <link rel="preload" href="/api/lessons" as="fetch" crossorigin>
+  <link rel="preload" href="/api/prices" as="fetch" crossorigin>
+  <link rel="preload" href="/api/brain" as="fetch" crossorigin>
+  <link rel="preload" href="/api/brain/shape" as="fetch" crossorigin>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/app.js"></script>
+</head>
+<body data-world="start">
+  <canvas id="scene" tabindex="0" role="img" aria-label="A cartoon fruit fly shows the idea in 3D. Drag or use the arrow keys to look around."></canvas>
+  <div id="tags" aria-hidden="true"></div>
+
+  <header>
+    <button id="home" type="button" aria-label="FlyQuant, back to the start">FlyQuant</button>
+    <nav id="tabs" aria-label="Chapters"></nav>
+    <div id="extras">
+      <button id="brain-button" type="button" aria-pressed="false">My brain</button>
+      <button id="menu-button" type="button">Menu</button>
+    </div>
+  </header>
+  <div id="way" hidden>
+    <button id="map-button" type="button"></button>
+    <nav id="games" aria-label="Lessons of this chapter"></nav>
+  </div>
+  <dl id="wallet" aria-label="The account of the fly" hidden></dl>
+
+  <section id="title" hidden>
+    <h1>Become a quant</h1>
+    <p id="hello"></p>
+    <div>
+      <button id="start" type="button">Start</button>
+      <button id="peek" type="button">Look inside my brain</button>
+    </div>
+  </section>
+
+  <main id="panel" hidden>
+    <p id="talk" role="status" aria-live="polite"></p>
+    <div id="board" role="region" aria-label="The maths" tabindex="0"></div>
+    <div id="prize"></div>
+    <dl id="numbers"></dl>
+    <div id="votes" class="votes"></div>
+    <p id="hint" aria-live="polite" hidden></p>
+    <div id="knobs"></div>
+    <div id="pads"></div>
+    <nav id="views" aria-label="Play or read the maths"></nav>
+  </main>
+
+  <section id="mind" aria-label="Inside the fly’s brain" hidden>
+    <div id="mind-text">
+      <strong id="mind-day"></strong>
+      <p id="mind-say" role="status" aria-live="polite"></p>
+      <label id="mind-time">Drag through the thought <input id="mind-step" type="range" min="1" max="8" value="8" step="1"></label>
+    </div>
+    <div id="mind-votes" class="votes"></div>
+    <p id="mind-help" hidden>Every thin line is one real neuron, in its real place in the head. It lights up when it is louder than on a calm day, so you see only what the news of that day changes. The news comes in at the two eyes and runs through the middle. At the neck three groups of neurons vote: buy, hold or sell. The loudest group wins.</p>
+    <div id="mind-pads"></div>
+    <button id="mind-back" type="button">Back</button>
+  </section>
+
+  <aside id="neuron" aria-labelledby="neuron-name" hidden>
+    <button id="neuron-close" type="button" aria-label="Close">×</button>
+    <h2 id="neuron-name"></h2>
+    <p id="neuron-job"></p>
+    <h3>What it hears right now</h3>
+    <ul id="neuron-sum"></ul>
+    <p id="neuron-total"></p>
+    <div id="neuron-maths"></div>
+    <p id="neuron-facts"></p>
+  </aside>
+
+  <div id="notice" role="alert" hidden><p id="notice-text"></p><button id="retry" type="button">Try again</button></div>
+  <div id="turn"><p>Turn your phone upright. I need room to fly.</p><button type="button">Go on anyway</button></div>
+  <p id="loading">Waking the flies…</p>
+
+  <dialog id="map" aria-labelledby="map-title">
+    <h2 id="map-title" tabindex="-1" autofocus>Your way from zero to quant</h2>
+    <div class="extra">
+      <button id="words-button" type="button">Words <b id="word-count"></b></button>
+      <button id="truth-button" type="button">What’s real?</button>
+      <button id="sound" type="button">Sound</button>
+    </div>
+    <div id="map-list"></div>
+    <form method="dialog"><button>Back to the flies</button></form>
+  </dialog>
+
+  <dialog id="words" aria-labelledby="words-title">
+    <h2 id="words-title" tabindex="-1" autofocus>Your quant words</h2>
+    <div id="word-list"></div>
+    <form method="dialog"><button>Back to the flies</button></form>
+  </dialog>
+
+  <dialog id="truth" aria-labelledby="truth-title">
+    <h2 id="truth-title" tabindex="-1" autofocus>What’s real?</h2>
+    <dl>
+      <dt class="real">Real</dt>
+      <dd>Every Bitcoin and Ether price, and the order book. The brain in the glass head: <span id="neuron-count"></span> neurons traced from one fruit fly, with their real main branches, and <span id="synapse-count"></span> synapses in <span id="link-count"></span> connections. That is a piece of the whole brain, which has <span id="whole-count"></span> neurons. The body follows a real female fly, like the one this brain came from: about 800 lenses per eye, veins in the wings, and two small knobs that keep it in balance.</dd>
+      <dt class="computed">Computed</dt>
+      <dd>The firing. A model works out every neuron’s rate on this computer, for real Bitcoin days or for the numbers you give it. A line lights up when its neuron gets louder than on a day without news. Researchers compute fly brains from this wiring map too. But nobody recorded a fly while it traded.</dd>
+      <dt class="computed">Simulated</dt>
+      <dd>Coin flips and possible futures. They use dice, and the games say so.</dd>
+      <dt class="invented">Invented</dt>
+      <dd>That some eye cells feel the trend and some neck neurons vote “buy”. Training also changed how strong each connection is. The costumes, the eyebrows and the banana are just for fun.</dd>
+      <dt class="computed">Translated by an AI</dt>
+      <dd>Your own idea in the final test, if a language model is connected. It turns your words into a rule and does nothing else. It writes no text on this page, sees no result and never trades.</dd>
+      <dt class="invented">Cartoon</dt>
+      <dd>The feelings. There is no fear neuron in this model. But when you watch me trade, every face answers to a real number of that day.</dd>
+      <dt class="invented">Pretend</dt>
+      <dd>The money. FlyQuant cannot place an order anywhere.</dd>
+    </dl>
+    <h3>The fly’s final exam, <span id="exam-years"></span></h3>
+    <p>It never trained on these years, and they were never used to pick a fly.</p>
+    <table>
+      <thead><tr><th scope="col"></th><th scope="col">$10,000 became</th><th scope="col">Worst drop</th><th scope="col">Sharpe</th></tr></thead>
+      <tbody id="report"></tbody>
+    </table>
+    <p id="verdict"></p>
+    <p class="small">Not investment advice, not neuroscience. Brain data: FlyWire FAFB v783, CC BY-NC 4.0 (Dorkenwald et al. and Schlegel et al., Nature 2024).</p>
+    <form method="dialog"><button>Back to the flies</button></form>
+  </dialog>
+</body>
+</html>
