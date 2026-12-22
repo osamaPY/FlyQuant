@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 KEY_FILE = Path.home() / ".flyquant" / "deepseek.key"
-PER_MINUTE = 20
-asked: deque[float] = deque(maxlen=PER_MINUTE)
+PER_MINUTE, PER_DAY = 20, 500  # every idea costs a little, so a stranger cannot spend more than some cents a day
+asked: deque[float] = deque(maxlen=PER_DAY)
 
 # Everything a rule can say. A number has a lowest value, a highest value and a step, and the page builds its sliders from them.
 WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -172,14 +172,16 @@ def _ask(messages: list[dict[str, str]]) -> str:
     except urllib.error.HTTPError as error:
         raise Silent(PROBLEMS.get(error.code, f"DeepSeek answered with error {error.code}.")) from None
     except (OSError, ValueError, KeyError, IndexError, TypeError):
-        raise Silent("DeepSeek did not answer. Is this computer online?") from None
+        raise Silent("DeepSeek did not answer. Try again in a moment.") from None
 
 
 def translate(words: str) -> dict[str, Any]:
     """Words in, a checked rule out: {"rule": ...}, or {"no": reason} if no rule can say it."""
     now = time.monotonic()
-    if len(asked) == PER_MINUTE and now - asked[0] < 60:
-        raise Silent("That were a lot of ideas at once. Wait a minute, then go on.")
+    if len(asked) >= PER_MINUTE and now - asked[-PER_MINUTE] < 60:
+        raise Silent("Those were a lot of ideas at once. Wait a minute, then go on.")
+    if len(asked) == PER_DAY and now - asked[0] < 86_400:
+        raise Silent("No more new ideas today. Pick one of the ready ones, or come back tomorrow.")
     asked.append(now)
     messages = [{"role": "system", "content": PROMPT}, {"role": "user", "content": words}]
     for _ in range(2):

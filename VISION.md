@@ -70,7 +70,9 @@ When you watch the fly trade, it feels something: every face and every sentence 
 - [x] The GPU results in the README
 - [x] `.gitignore` that only lets FlyQuant files in
 - [x] First commit, FlyQuant files only
-- [ ] Push it to GitHub
+- [x] Easy to find your way: back and next arrows, "you are here" in the menu, an address for every lesson
+- [x] Ready for the web: fixed upload list, site check, guide in DEPLOY.md
+- [ ] Push it to GitHub, put it on Vercel, connect the domain (steps in DEPLOY.md)
 
 ### Later
 - [ ] Gold and other markets

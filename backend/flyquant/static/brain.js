@@ -87,7 +87,10 @@ class Brain {
     this.meta = meta;
     this.calm = calm;
     this.count = count;
-    this.points = new Int16Array(buffer, 0, meta.line_points * 3);
+    // The server sends how far each point is from the one before it, first all x, then all y, then all z. That packs a fifth smaller.
+    const moves = new Int16Array(buffer, 0, meta.line_points * 3);
+    this.points = new Int16Array(moves.length);
+    for (let axis = 0, from = 0; axis < 3; axis += 1) for (let i = 0, place = 0; i < meta.line_points; i += 1, from += 1) this.points[i * 3 + axis] = place += moves[from];
     const dots = new Int16Array(buffer, this.points.byteLength, meta.dots * 3);
     const segments = new Uint16Array(buffer, this.points.byteLength + dots.byteLength, count);
 

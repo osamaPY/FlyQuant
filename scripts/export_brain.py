@@ -8,6 +8,7 @@ unbranched stretches are thinned to fewer points, and twigs shorter than MIN_TWI
 
 from __future__ import annotations
 
+import gzip
 import io
 import json
 import zipfile
@@ -109,7 +110,9 @@ def main() -> None:
     counts = np.array([len(neuron) for neuron in neurons], dtype="<u2")
     lines = pack(np.concatenate(neurons).reshape(-1, 3))
     dots = pack(cloud)
-    (PROCESSED / "brain.bin").write_bytes(lines.tobytes() + dots.tobytes() + counts.tobytes())
+    # Only the steps from point to point, first all x, then all y, then all z: that packs much smaller. brain.js adds them up again.
+    steps = np.diff(lines, axis=0, prepend=np.zeros((1, 3), lines.dtype)).T
+    (PROCESSED / "brain.bin.gz").write_bytes(gzip.compress(steps.tobytes() + dots.tobytes() + counts.tobytes(), 9, mtime=0))
     (PROCESSED / "brain.json").write_text(json.dumps({
         "scale": 1 / 4000.0,
         "line_points": len(lines),
@@ -125,7 +128,7 @@ def main() -> None:
         },
         "source": "FlyWire FAFB v783 skeletons, proofread connectome and annotations",
     }, ensure_ascii=False), encoding="utf-8")
-    print(f"{len(neurons):,} neurons, {len(lines) // 2:,} segments, {len(dots):,} dots, {(PROCESSED / 'brain.bin').stat().st_size / 1e6:.1f} MB")
+    print(f"{len(neurons):,} neurons, {len(lines) // 2:,} segments, {len(dots):,} dots, {(PROCESSED / 'brain.bin.gz').stat().st_size / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

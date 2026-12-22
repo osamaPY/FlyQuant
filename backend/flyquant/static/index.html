@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>FlyQuant: a fruit fly teaches you to think like a quant</title>
   <meta name="description" content="Learn quant trading from zero in small 3D lessons: real Bitcoin data, real maths, and the wiring of one real fly brain.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="FlyQuant: become a quant, taught by a fruit fly">
+  <meta property="og:description" content="29 short 3D lessons with real Bitcoin days, real maths and the wiring of a real fly brain.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%AA%B0%3C/text%3E%3C/svg%3E">
   <link rel="preload" href="/assets/vendor/bagel-fat-one.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/api/run/demo" as="fetch" crossorigin>
@@ -28,7 +31,11 @@
     </div>
   </header>
   <div id="way" hidden>
-    <button id="map-button" type="button"></button>
+    <div id="steps">
+      <button id="back" type="button">‹</button>
+      <button id="map-button" type="button"></button>
+      <button id="forth" type="button">›</button>
+    </div>
     <nav id="games" aria-label="Lessons of this chapter"></nav>
   </div>
   <dl id="wallet" aria-label="The account of the fly" hidden></dl>
@@ -39,6 +46,7 @@
     <div>
       <button id="start" type="button">Start</button>
       <button id="peek" type="button">Look inside my brain</button>
+      <button id="all" type="button">See all lessons</button>
     </div>
   </section>
 
@@ -82,14 +90,15 @@
   <p id="loading">Waking the flies…</p>
 
   <dialog id="map" aria-labelledby="map-title">
-    <h2 id="map-title" tabindex="-1" autofocus>Your way from zero to quant</h2>
+    <form method="dialog" class="close"><button aria-label="Close">×</button></form>
+    <h2 id="map-title" tabindex="-1" autofocus>All lessons</h2>
+    <p id="map-hint"></p>
     <div class="extra">
       <button id="words-button" type="button">Words <b id="word-count"></b></button>
       <button id="truth-button" type="button">What’s real?</button>
       <button id="sound" type="button">Sound</button>
     </div>
     <div id="map-list"></div>
-    <form method="dialog"><button>Back to the flies</button></form>
   </dialog>
 
   <dialog id="words" aria-labelledby="words-title">
@@ -104,7 +113,7 @@
       <dt class="real">Real</dt>
       <dd>Every Bitcoin and Ether price, and the order book. The brain in the glass head: <span id="neuron-count"></span> neurons traced from one fruit fly, with their real main branches, and <span id="synapse-count"></span> synapses in <span id="link-count"></span> connections. That is a piece of the whole brain, which has <span id="whole-count"></span> neurons. The body follows a real female fly, like the one this brain came from: about 800 lenses per eye, veins in the wings, and two small knobs that keep it in balance.</dd>
       <dt class="computed">Computed</dt>
-      <dd>The firing. A model works out every neuron’s rate on this computer, for real Bitcoin days or for the numbers you give it. A line lights up when its neuron gets louder than on a day without news. Researchers compute fly brains from this wiring map too. But nobody recorded a fly while it traded.</dd>
+      <dd>The firing. A model works out every neuron’s rate live, for real Bitcoin days or for the numbers you give it. A line lights up when its neuron gets louder than on a day without news. Researchers compute fly brains from this wiring map too. But nobody recorded a fly while it traded.</dd>
       <dt class="computed">Simulated</dt>
       <dd>Coin flips and possible futures. They use dice, and the games say so.</dd>
       <dt class="invented">Invented</dt>

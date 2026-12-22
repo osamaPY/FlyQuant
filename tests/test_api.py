@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -44,6 +45,16 @@ def test_scripts_page_and_words_fit_together():
         for before in re.split(r"await t\.(?:guess|choose|slide)\(", scripts[name])[:-1]:
             assert "t.hint(" in "".join(before.splitlines()[-9:]), (name, before[-160:])
     assert scripts["labs.js"].count("plain: ") == scripts["labs.js"].count("ask: ") >= 17
+
+
+def test_only_named_files_can_go_online():
+    # What .vercelignore lets through, read by Git. Private folders lie next to the code.
+    found = subprocess.run(["git", "ls-files", "-o", "--exclude-from=.vercelignore"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split()
+    assert {path.split("/")[0] for path in found} <= {"app.py", "pyproject.toml", "vercel.json", ".python-version", "backend", "configs", "data", "runs"}
+    assert {path for path in found if path.startswith("data/raw/")} <= {f"data/raw/{name}" for name in ("bitcoin.csv", "ether.csv", "book.json")}
+    # A host may keep every answer but the two that can change.
+    kept = {path: "s-maxage" in client.get(path).headers.get("cache-control", "") for path in ("/", "/api/idea", "/api/health")}
+    assert kept == {"/": True, "/api/idea": False, "/api/health": False}
 
 
 def test_health_reports_read_only_state():
@@ -95,6 +106,10 @@ def test_streamed_firing_is_what_the_model_computes_and_explains_the_decision():
     neurons = len(brain["neurons"]["id"])
     shape = client.get("/api/brain/shape").content
     assert len(shape) == brain["line_points"] * 6 + brain["dots"] * 6 + neurons * 2
+    # The steps add up to lines whose pieces follow one another, and a host with a limit of 4.5 MB can send them.
+    lines = np.cumsum(np.frombuffer(shape, "<i2", count=brain["line_points"] * 3).reshape(3, -1), axis=1, dtype=np.int16).T.reshape(-1, 2, 3)
+    assert (lines[1:, 0] == lines[:-1, 1]).all(axis=1).mean() > 0.9
+    assert (ROOT / "data" / "processed" / "brain.bin.gz").stat().st_size < 4_400_000
     peaks = np.load(RUN_DIR / "peaks.npy")
     pool = np.array([value or "" for value in brain["neurons"]["pool"]])
     days = client.get("/api/run/demo").json()["days"]

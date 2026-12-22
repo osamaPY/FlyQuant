@@ -134,21 +134,30 @@ export function drawMonitor(desk, data, cursor) {
 /* ---------- the replay ---------- */
 // Ask the server for one day. It answers with the news, the firing of every neuron, the decision and the money.
 function connect(t) {
-  const socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/demo`), ready = new Promise((open) => { socket.addEventListener("open", open); });
-  let day = {}, arrived = null, closed = false;
+  let socket = null, day = {}, wanted = 0, arrived = null, tries = 0, closed = false;
   const fail = (text) => { if (closed) return; closed = true; socket.close(); if (t.live()) t.lost(text); };
-  socket.binaryType = "arraybuffer";
-  socket.addEventListener("message", ({ data }) => {
-    if (data instanceof ArrayBuffer) { day.firing = data; return; }
-    const message = JSON.parse(data);
-    if (message.type === "stream.error") fail(message.message);
-    else if (message.type === "market.features") day = {};
-    else if (message.type === "brain.decision") day.brain = message;
-    else if (message.type === "portfolio.updated") arrived?.({ ...day, portfolio: message });
-  });
-  socket.addEventListener("close", () => fail("I lost my connection. Is the server still running?"));
-  t.leaving(() => { closed = true; socket.close(); });
-  return (index) => t.until((done) => { arrived = done; ready.then(() => { for (const command of [{ action: "seek", index }, { action: "step" }]) if (!closed) socket.send(JSON.stringify(command)); }); });
+  const ask = () => { for (const command of [{ action: "seek", index: wanted }, { action: "step" }]) socket.send(JSON.stringify(command)); };
+  const dial = () => {
+    const mine = socket = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/demo`);
+    mine.binaryType = "arraybuffer";
+    mine.addEventListener("open", () => { if (arrived && !closed) ask(); });
+    mine.addEventListener("message", ({ data }) => {
+      if (data instanceof ArrayBuffer) { day.firing = data; return; }
+      const message = JSON.parse(data);
+      if (message.type === "stream.error") fail(message.message);
+      else if (message.type === "market.features") day = {};
+      else if (message.type === "brain.decision") day.brain = message;
+      else if (message.type === "portfolio.updated") { const give = arrived; arrived = null; tries = 0; give?.({ ...day, portfolio: message }); }
+    });
+    // A host may hang up after some minutes. Nobody notices: the next question dials again.
+    mine.addEventListener("close", () => {
+      if (closed || mine !== socket) return;
+      if (!arrived) socket = null; else if ((tries += 1) < 3) dial(); else fail("I lost my connection. Try again in a moment.");
+    });
+  };
+  dial();
+  t.leaving(() => { closed = true; socket?.close(); });
+  return (index) => t.until((done) => { wanted = index; arrived = done; if (!socket) dial(); else if (socket.readyState === WebSocket.OPEN) ask(); });
 }
 
 /* ---------- 1. my plan ---------- */

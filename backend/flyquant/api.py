@@ -24,7 +24,7 @@ PROCESSED = ROOT / "data" / "processed"
 CONFIG = ROOT / "configs" / "default.yaml"
 RUN_DIR = ROOT / "runs" / "trained-001"
 STATIC = Path(__file__).resolve().parent / "static"
-BRAIN_FILES = ("selected_nodes.parquet", "selected_edges.parquet", "neuron_master.parquet", "brain.bin", "brain.json")
+BRAIN_FILES = ("selected_nodes.parquet", "selected_edges.parquet", "neuron_master.parquet", "brain.bin.gz", "brain.json")
 RUN_FILES = ("events.jsonl", "metrics.json", "manifest.json", "training.npz", "peaks.npy", "lessons.json", "report.json")
 
 app = FastAPI(title="FlyQuant", docs_url=None, redoc_url=None, openapi_url=None)
@@ -35,6 +35,10 @@ app.mount("/assets", StaticFiles(directory=STATIC), name="assets")
 @app.middleware("http")
 async def security_headers(request, call_next):
     response = await call_next(request)
+    # The same question always gets the same answer. So a host may keep it and does not have to wake the brain for every visitor.
+    # Only the idea page depends on the key, and only health on the files.
+    if request.method == "GET" and response.status_code == 200 and request.url.path not in ("/api/idea", "/api/health"):
+        response.headers.setdefault("Cache-Control", "public, max-age=0, s-maxage=31536000")
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -112,9 +116,10 @@ def brain_details() -> FileResponse:
 
 
 @app.get("/api/brain/shape")
-def brain_shape() -> FileResponse:
+def brain_shape() -> Response:
+    """Packed once by export_brain.py: 4 MB, because some hosts send no more than 4.5 at once."""
     _require_data()
-    return FileResponse(PROCESSED / "brain.bin", media_type="application/octet-stream")
+    return Response((PROCESSED / "brain.bin.gz").read_bytes(), media_type="application/octet-stream", headers={"Content-Encoding": "gzip"})
 
 
 @app.get("/api/run/demo")

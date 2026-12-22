@@ -196,11 +196,24 @@ function see(inside) {
   dress();
 }
 
+// Every lesson has its own address, like #/luck or #/luck/maths. So a reload, a shared link and the back button of the browser all work.
+const TITLE = document.title;
+function address(hash, name) {
+  if (location.hash !== hash) history.pushState(null, "", hash || location.pathname);
+  document.title = name ? `${name} | FlyQuant` : TITLE;
+}
+function arrive() {
+  const [, id, wanted] = location.hash.split("/"), found = ORDER.find(({ game }) => game.id === id), view = wanted === "maths" && LABS[id] ? "maths" : "play";
+  history.replaceState(null, "", found ? `#/${id}${view === "maths" ? "/maths" : ""}` : location.pathname); // a wrong address must not trap the back button
+  if (found) open(found.chapter, found.index, view); else welcome();
+}
+
 function open(chapter, index, view = "play") {
   const { games } = CHAPTERS[chapter];
   mind.leave(); show.stop();
   if (index === undefined) index = Math.max(0, games.findIndex((game) => !done(game)));
   Object.assign(state, { chapter, index, view });
+  address(`#/${games[index].id}${view === "maths" ? "/maths" : ""}`, games[index].name);
   state.host = flies[{ basics: "rookie", final: "rookie", watch: "trader" }[chapter] || chapter];
   dress(); cast(state.host);
   const sitting = view === "play" && games[index].desk;
@@ -213,7 +226,7 @@ function open(chapter, index, view = "play") {
 
 const number = (game) => ORDER.findIndex((item) => item.game === game) + 1;
 function welcome() { // the start screen
-  mind.leave(); show.stop(); Object.assign(state, { chapter: "start", index: 0, view: "play" }); dress();
+  mind.leave(); show.stop(); Object.assign(state, { chapter: "start", index: 0, view: "play" }); address(""); dress();
   state.host = flies.rookie; cast(state.host); sit(state.host); set("desk"); state.host.mood = "wave";
   const { game } = upNext(), begun = ORDER.filter((item) => done(item.game)).length;
   $("hello").textContent = !begun ? `A fruit fly teaches you, starting from zero. ${ORDER.length} short lessons with real Bitcoin days, real maths and the wiring of a real fly brain.` : begun < ORDER.length ? `Next is lesson ${number(game)} of ${ORDER.length}: ${game.name}.` : `You finished all ${ORDER.length} lessons. You can play every one of them again.`;
@@ -232,7 +245,14 @@ function fillTabs() {
   }));
   $("tabs").hidden = state.chapter === "start" && !saved.done.length; // a fresh start has just one button to press
   $("way").hidden = !games.length;
-  $("map-button").replaceChildren(make("span", { textContent: "Lesson " }), `${number(games[state.index])} of ${ORDER.length}`);
+  if (games.length) {
+    const here = number(games[state.index]);
+    $("map-button").replaceChildren(make("span", { textContent: "Lesson " }), `${here} of ${ORDER.length}`, make("b", { textContent: games[state.index].name }));
+    for (const [id, to, word] of [["back", ORDER[here - 2], "Back to"], ["forth", ORDER[here], "On to"]]) {
+      $(id).disabled = !to; $(id).title = to ? `${word} lesson ${number(to.game)}: ${to.game.name}` : "";
+      $(id).setAttribute("aria-label", $(id).title || "No more lessons"); $(id).onclick = () => { sound.play("tap"); open(to.chapter, to.index); };
+    }
+  }
   $("games").replaceChildren(...games.map((game, i) => {
     const button = make("button", { type: "button", className: `${done(game) ? "done" : ""} ${done(LABS[game.id]) ? "star" : ""}` }, make("span", { textContent: game.name }));
     if (i === state.index) button.setAttribute("aria-current", "true");
@@ -291,16 +311,20 @@ function openWords() {
 
 // The whole course on one page.
 function openMap() {
-  const next = upNext().game;
+  const next = upNext().game, here = CHAPTERS[state.chapter].games[state.index], many = ORDER.filter(({ game }) => done(game)).length;
+  $("map-hint").textContent = many ? `${many} of ${ORDER.length} done. Press any lesson to open it.` : "Start at the top, or press any lesson to open it.";
   $("map-list").replaceChildren(...TABS.map((chapter) => {
     const { name, about, games } = CHAPTERS[chapter];
     return make("section", {}, make("h3", { textContent: name }), make("p", { textContent: about }), make("div", {}, ...games.map((game, index) => {
       const button = make("button", { type: "button", textContent: `${number(game)}. ${game.name}`, className: `${done(game) ? "done" : ""} ${game === next ? "next" : ""}` });
+      if (game === here) { button.setAttribute("aria-current", "true"); button.append(make("b", { textContent: "you are here" })); }
+      else if (game === next) button.append(make("b", { textContent: many ? "next" : "start here" }));
       button.addEventListener("click", () => { $("map").close(); open(chapter, index); });
       return button;
     })));
   }));
   $("map").showModal();
+  if (here) $("map-list").querySelector("[aria-current]").scrollIntoView({ block: "center" }); else $("map").scrollTop = 0;
 }
 
 function fillReport() {
@@ -323,7 +347,8 @@ $("brain-button").addEventListener("click", () => { sound.play("coin"); see(!min
 $("mind-back").addEventListener("click", () => { sound.play("tap"); see(false); });
 $("home").addEventListener("click", () => { if (mind) welcome(); });
 $("words-button").addEventListener("click", () => { $("map").close(); openWords(); });
-for (const id of ["map-button", "menu-button"]) $(id).addEventListener("click", openMap);
+window.addEventListener("popstate", () => { if (!mind) return; for (const page of document.querySelectorAll("dialog[open]")) page.close(); arrive(); });
+for (const id of ["map-button", "menu-button", "all"]) $(id).addEventListener("click", openMap);
 $("truth-button").addEventListener("click", () => { $("map").close(); $("truth").showModal(); });
 $("sound").addEventListener("click", () => { saved.sound = !saved.sound; save(); hush(); sound.play("coin"); });
 hush();
@@ -408,7 +433,7 @@ async function start() {
     mind = buildMind({ data, brain, lens, show, holder, longDate, night, think, lost });
     show.kit.about = Object.assign(mind.day, { worst: mind.worst });
     data.neurons = brain.count;
-    fillReport(); resize(); welcome(); lens.fly(START_SHOT, 0);
+    fillReport(); resize(); lens.fly(START_SHOT, 0); arrive();
     window.addEventListener("resize", resize);
     // The first pictures are the slow ones: take them before the curtain opens.
     window.requestAnimationFrame(frame);

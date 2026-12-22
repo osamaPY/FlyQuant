@@ -30,7 +30,7 @@ FlyQuant is a course you play in 3D. In 29 short lessons it goes from "what is a
 | Watch me trade | My plan, One day, All years, Did it work? | A result means nothing without an honest test. |
 | Final test | Your own idea against the trained fly | All of it together. |
 
-Every lesson works the same way: one idea, one sentence, one button. You guess first, then you see, and every step has a hint or an explanation. Four checkpoints ask three questions each, and the prize is a part of your own trading robot. The 35 quant words you collect stay at hand: where one turns up again, press it.
+Every lesson works the same way: one idea, one sentence, one button. You guess first, then you see, and every step has a hint or an explanation. Every lesson has its own address, so you can reload, go back or send somebody a link to it. Four checkpoints ask three questions each, and the prize is a part of your own trading robot. The 35 quant words you collect stay at hand: where one turns up again, press it.
 
 The numbers on the page are computed from the data, not typed in. A few of them, from daily Bitcoin prices since September 2014:
 
@@ -61,7 +61,7 @@ How good is it? `scripts/grade_translator.py` asks it 80 ideas in eight language
 |---|---|
 | **Real** | 3,463 neurons traced from one fruit fly, their main branches, and 2,526,108 synapses in 103,774 connections. Every price, and one snapshot of the Coinbase order book. |
 | **True to life** | The fly's body: about 800 lenses per eye, five long veins in each wing, two knobs that keep it in balance, and the striped tail of a female, because this brain came from a female. |
-| **Computed** | The firing. A model works out each neuron's rate from that day's prices, live, on your computer. Nobody recorded a fly while it traded. |
+| **Computed** | The firing. A model works out each neuron's rate from that day's prices, live. Nobody recorded a fly while it traded. |
 | **Simulated** | Coin flips and possible futures. They use dice, and the lessons say so. |
 | **Invented** | The meaning. We decided that some vision cells feel the daily return and that some neurons running to the body vote "buy". |
 | **Cartoon** | The clothes, the eyebrows and the feelings. There is no fear neuron in this model. But when you watch it trade, every face answers to a real number of that day. |
@@ -162,10 +162,10 @@ node --test tests/test_maths.mjs
 | `backend/flyquant/static/` | The page: plain JavaScript and three.js, no build step |
 | `backend/flyquant/static/maths.js`, `rules.js` | Every formula of the lessons and the engine that runs your rule, tested on their own |
 | `scripts/train.py` | Training on the fixed wiring (PyTorch, CPU or CUDA). Before saving a fly it proves that PyTorch and NumPy compute the same votes |
-| `scripts/export_brain.py` | Packs the main branches of 3,463 real neurons into 9 MB |
+| `scripts/export_brain.py` | Packs the main branches of 3,463 real neurons into 4 MB |
 | `scripts/run_demo.py` | Grades the fly and saves every neuron's rate for every market day |
 
-The vision and the to-do list are in [VISION.md](VISION.md).
+How to put it online is in [DEPLOY.md](DEPLOY.md). The vision and the to-do list are in [VISION.md](VISION.md).
 
 ## Honest limits
 
@@ -174,7 +174,7 @@ The vision and the to-do list are in [VISION.md](VISION.md).
 - Three numbers about old prices is very little to trade on, and one exam period proves little either way.
 - Your own idea can only use old prices and the calendar, and it trades once a day.
 - Costs are 0.1% per trade. No taxes, no borrowing fees.
-- Prices come from Yahoo Finance and Coinbase and are not redistributed here.
+- Prices come from Yahoo Finance and Coinbase and are not in this repository.
 
 ## Where the ideas come from
 

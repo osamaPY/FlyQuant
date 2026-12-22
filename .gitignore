@@ -2,10 +2,15 @@
 # unrelated folders next to the code can never be committed by accident.
 /*
 !/.gitignore
+!/.vercelignore
+!/.python-version
 !/README.md
+!/DEPLOY.md
 !/VISION.md
 !/AGENTS.md
 !/pyproject.toml
+!/app.py
+!/vercel.json
 !/backend/
 !/configs/
 !/docs/
