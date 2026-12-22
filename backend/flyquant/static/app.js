@@ -5,7 +5,7 @@ import * as THREE from "/assets/vendor/three.js";
 import { basics } from "/assets/basics.js";
 import { loadBrain } from "/assets/brain.js";
 import { developer } from "/assets/developer.js";
-import { Fly } from "/assets/fly.js";
+import { Fly, swarm } from "/assets/fly.js";
 import { finalTest } from "/assets/idea.js";
 import { LABS } from "/assets/labs.js";
 import { returnsOf } from "/assets/maths.js";
@@ -13,7 +13,7 @@ import { buildMind } from "/assets/mind.js";
 import { buildDesk, PROPS } from "/assets/props.js";
 import { researcher } from "/assets/researcher.js";
 import { $, Lens, make, Show, tall } from "/assets/show.js";
-import { clamp, light, mesh, PAINT, toy } from "/assets/stage.js";
+import { Beads, clamp, coin, Fan, light, mesh, PAINT, Ridge, Towers, toy } from "/assets/stage.js";
 import { START_SHOT } from "/assets/story.js";
 import { trader } from "/assets/trader.js";
 import { drawMonitor, longDate, money, watching } from "/assets/watch.js";
@@ -51,10 +51,19 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(32, 1, 0.5, 700), lens = new Lens(camera, canvas, still);
 scene.background = new THREE.Color(PAINT.banana);
-const composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
-composer.addPass(new THREE.RenderPass(scene, camera));
-composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.35, 1.3));
-composer.addPass(new THREE.OutputPass());
+// The world is drawn and smoothed once, into `film`. The glow is made from that, and both are added up on their way to the screen.
+// The usual chain adds the glow to the film instead and then has to smooth everything a second time.
+const film = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2, resolveDepthBuffer: false });
+// The brain room is nothing but thin lights. More and finer pixels suit them better than smoothed edges, and take half the time.
+const fine = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+const glow = new THREE.UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.35, 1.3), print = new THREE.OutputPass();
+glow.renderToScreen = print.renderToScreen = true; glow._basic.visible = glow.blendMaterial.visible = false;
+print.material.uniforms.glow = { value: glow.renderTargetsHorizontal[0].texture };
+print.material.fragmentShader = print.material.fragmentShader.replace("uniform sampler2D tDiffuse;", "uniform sampler2D tDiffuse, glow;").replace("gl_FragColor = texture2D( tDiffuse, vUv );", "gl_FragColor = texture2D( tDiffuse, vUv ) + texture2D( glow, vUv );");
+function shoot(on = film) {
+  renderer.setRenderTarget(on); renderer.render(scene, camera);
+  glow.render(renderer, null, on); print.render(renderer, null, on);
+}
 
 const { fill } = light(scene, renderer);
 const floor = new THREE.Group(), top = toy(CREAM, { roughness: 0.9 }), edge = toy(PAINT.strawberry, { roughness: 0.6 });
@@ -82,28 +91,20 @@ function flutter(dt, clock) {
   party.mesh.visible = party.bits[0].life > 0;
 }
 
-/* ---------- sounds, made on the spot ---------- */
-const sound = {
-  context: null,
-  tone(pitch, at, length, { loud = 0.05, type = "triangle", to = pitch } = {}) {
-    const { context } = this, start = context.currentTime + at, wave = context.createOscillator(), gain = context.createGain();
-    wave.type = type; wave.frequency.setValueAtTime(pitch, start); wave.frequency.exponentialRampToValueAtTime(to, start + length);
-    gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(loud, start + 0.012); gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-    wave.connect(gain).connect(context.destination); wave.start(start); wave.stop(start + length + 0.02);
-  },
-  play(name) {
-    if (!saved.sound || !this.context) return;
-    const notes = { tap: [[520, 0, 0.07]], right: [[660, 0, 0.12], [990, 0.1, 0.22]], wrong: [[220, 0, 0.16, { to: 150 }], [160, 0.13, 0.22, { to: 110 }]], win: [[523, 0, 0.14], [659, 0.1, 0.14], [784, 0.2, 0.14], [1047, 0.3, 0.34]], fall: [[700, 0, 0.9, { to: 90, type: "sawtooth", loud: 0.03 }]], coin: [[988, 0, 0.06], [1319, 0.06, 0.2]] }[name];
-    for (const note of notes) this.tone(...note);
-  },
-};
-window.addEventListener("click", () => { sound.context ??= new AudioContext(); }, true);
+/* ---------- sounds ---------- */
+const sounds = {}; // loaded after the first picture
+const sound = { play(name) { if (saved.sound && sounds[name]) { sounds[name].currentTime = 0; sounds[name].play().catch(() => {}); } } }; // no sound card, no sound
 
 /* ---------- the brain: it rides in a fly's glass head, in a hologram, or fills the brain room ---------- */
 let brain, mind, data;
 const flies = {}; for (const role of ["rookie", "researcher", "developer", "trader"]) { flies[role] = new Fly(role); flies[role].group.visible = false; scene.add(flies[role].group); }
 // All shaders compile side by side while the data is on its way. Without this they would wait for each other at the first picture.
-renderer.setRenderTarget(composer.readBuffer);
+// One of each kind of shape that only comes in later lessons. They pass through the first picture too small to see, and stay in memory: no lesson has to wait for its shaders.
+const early = new THREE.Group(), one = swarm(), see3 = { transparent: true, opacity: 0.5 };
+const bead = () => new Beads(1, 1, one.geometry, one.material), colored = bead(), tower = new Towers(1, 1); colored.paint(0, new THREE.Color()); tower.paint(0, new THREE.Color());
+early.add(coin("₿"), new Ridge(2).mesh, new Fan(1, 2).mesh, new Fan(1, 2, 1, 0.5).mesh, bead().mesh, colored.mesh, tower.mesh, mesh(new THREE.BoxGeometry(), toy("#ffffff", see3)), ...[THREE.FrontSide, THREE.DoubleSide].map((side) => mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ ...see3, side, depthWrite: false }))));
+early.traverse((part) => { part.frustumCulled = false; }); early.scale.setScalar(0.0001); scene.add(early);
+renderer.setRenderTarget(film);
 const painted = renderer.compileAsync(scene, camera);
 renderer.setRenderTarget(null);
 // `dream.off` means: this lesson decides what the brain in the head is thinking about.
@@ -330,11 +331,11 @@ $("turn").querySelector("button").addEventListener("click", () => $("turn").remo
 $("retry").addEventListener("click", () => { $("notice").hidden = true; if (!mind) start(); else if (state.chapter === "start") welcome(); else open(state.chapter, state.index, state.view); });
 
 /* ---------- every frame ---------- */
-let sharpness = 1, slow = 0, last = performance.now(), clock = 0;
+let sharpness = 1, slow = 0, good = 0, chances = 3, last = performance.now(), clock = 0;
 function resize() {
   const width = window.innerWidth, height = window.innerHeight, ratio = Math.min(window.devicePixelRatio || 1, 1.5) * sharpness;
   renderer.setPixelRatio(ratio); renderer.setSize(width, height, false);
-  composer.setPixelRatio(ratio); composer.setSize(width, height);
+  film.setSize(canvas.width, canvas.height); fine.setSize(Math.round(width * 2 * sharpness), Math.round(height * 2 * sharpness)); glow.setSize(canvas.width, canvas.height);
   if (state.upright === tall()) return;
   state.upright = tall(); // turned the phone: use the other version of the shot
   if (lens.shot) lens.fly(lens.shot, 0);
@@ -342,9 +343,12 @@ function resize() {
 }
 // Draw fewer pixels when this machine cannot keep up. Frames over 100 ms mean a hidden tab, not a slow GPU.
 function keepSmooth(ms) {
-  if (ms > 100 || lens.t < 1) return;
+  if (ms > 100 || lens.t < 1 || clock < 8) return; // a graphics chip needs some seconds to wake up
   slow = clamp(slow + (ms > 24 ? 1 : -2), 0, 40);
-  if (slow === 40 && sharpness > 0.6) { sharpness *= 0.85; slow = 0; resize(); }
+  if (slow === 40 && sharpness > 0.6) { sharpness *= 0.85; slow = good = 0; resize(); }
+  // It may only have been busy for a moment: after some smooth seconds try the sharper picture again, three times at most.
+  good = ms > 24 ? 0 : good + 1;
+  if (good > 300 && sharpness < 1 && chances) { sharpness = Math.min(1, sharpness / 0.85); chances -= 1; good = 0; resize(); }
 }
 
 const day = new THREE.Color(), midnight = new THREE.Color("#0b0528");
@@ -374,10 +378,16 @@ function frame(now) {
   const seen = (scale, at) => ((9 * scale * window.innerHeight) / (0.57 * camera.position.distanceTo(at)) / 520) ** 1.5;
   const { uniforms } = brain.material, dim = clamp(seen(size.x, brain.group.position) * (holder.node && !holder.room ? 2.2 : 1), 0.05, holder.room ? 0.55 : 1.5);
   const small = holder.room ? 1 : 2.6; // in a head or a hologram the lit lines must stand out against the still points around them
-  uniforms.glow.value = 0.24 * dim * small; uniforms.rest.value = 0.012 * dim; brain.dust.material.opacity = ((uniforms.selected.value < 0 ? 0.2 : 0.06) * dim) / small;
-  for (const { dust, group, at } of Object.values(flies)) dust.material.opacity = 0.2 * clamp(seen(group.scale.x, at), 0.05, 1.5);
+  uniforms.glow.value = 0.24 * dim * small; uniforms.rest.value = 0.012 * dim;
+  const pixels = (scale, at) => (scale * canvas.height) / (0.57 * camera.position.distanceTo(at));
+  brain.fit(pixels(size.x, brain.group.position)); brain.thin(brain.dust, pixels(size.x, brain.group.position), ((uniforms.selected.value < 0 ? 0.2 : 0.06) * dim) / small);
+  for (const { dust, group, at } of Object.values(flies)) if (group.visible) brain.thin(dust, pixels(group.scale.x, at), 0.2 * clamp(seen(group.scale.x, at), 0.05, 1.5));
   flutter(dt, clock);
-  composer.render(dt);
+  renderer.shadowMap.autoUpdate = !holder.room; // nothing in the brain room throws a shadow
+  const finer = holder.room ? fine.width / canvas.width : 1;
+  uniforms.finer.value = holder.room ? 1.25 * finer : 1; // finer lines are thinner, so they shine brighter
+  brain.dust.material.size = 1.3 * finer;
+  shoot(holder.room ? fine : film);
 }
 
 /* ---------- start ---------- */
@@ -390,7 +400,7 @@ async function start() {
     data = { run, lessons, dates: prices.date, ...prices, returns: returnsOf(prices.bitcoin) };
     Object.assign(show.kit, { data, brain });
     for (const fly of Object.values(flies)) {
-      fly.dust = new THREE.Points(brain.dust.geometry, brain.dust.material.clone()); fly.dust.scale.setScalar(brain.meta.scale); fly.dust.frustumCulled = false;
+      fly.dust = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", brain.dust.geometry.attributes.position), brain.dust.material.clone()); fly.dust.scale.setScalar(brain.meta.scale); fly.dust.frustumCulled = false;
       fly.head.add(fly.dust);
     }
     scene.add(brain.group);
@@ -400,7 +410,11 @@ async function start() {
     data.neurons = brain.count;
     fillReport(); resize(); welcome(); lens.fly(START_SHOT, 0);
     window.addEventListener("resize", resize);
+    // The first pictures are the slow ones: take them before the curtain opens.
     window.requestAnimationFrame(frame);
+    for (let i = 0; i < 5; i += 1) await new Promise(window.requestAnimationFrame);
+    early.removeFromParent();
+    for (const name of ["tap", "right", "wrong", "win", "fall", "coin"]) sounds[name] = new Audio(`/assets/sounds/${name}.wav`);
   } catch (error) { lost(error.message); }
   $("loading").hidden = true;
 }

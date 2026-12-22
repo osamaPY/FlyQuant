@@ -53,10 +53,15 @@ export function fifths(signal, next) {
   return { group, means: sums.map((sum, g) => sum / counts[g]) };
 }
 
+const averages = new WeakMap(); // the overfitting lesson asks for the same few averages hundreds of times
 export function average(prices, days) {
+  if (!averages.has(prices)) averages.set(prices, new Map());
+  const known = averages.get(prices);
+  if (known.has(days)) return known.get(days);
   const out = new Float64Array(prices.length).fill(NaN);
   let sum = 0;
   prices.forEach((price, i) => { sum += price - (i >= days ? prices[i - days] : 0); if (i >= days - 1) out[i] = sum / days; });
+  known.set(days, out);
   return out;
 }
 

@@ -201,10 +201,10 @@ const planGame = {
     const stand = (i) => { const spot = tiles.top(i); t.fly.goTo(spot.x, FLOOR + tall(tile(i)) + 2.6, spot.z); };
     stand(Math.floor((side * side) / 2)); t.sound.play("coin");
     await t.tween(1.8, (p) => { grown = p; draw(); });
-    t.look(`Every tile is one kind of day. Left to right: how Bitcoin did in the last 10 days. Front to back: how it did today. The colour is the vote of my real brain, asked tile by tile: yellow is Buy, green is Hold, red is Sell. A high tile means the vote was very clear. The ${tiles.count} tiles you see are for days as wild as usual.`);
+    const map = `Every tile is one kind of day. Left to right: how Bitcoin did in the last 10 days. Front to back: how it did today. The colour is the vote of my real brain, asked tile by tile: yellow is Buy, green is Hold, red is Sell. A high tile means the vote was very clear. The ${tiles.count} tiles you see are for days as wild as usual.`; t.look(map);
     await t.next(`${knew ? "Right:" : "Look:"} ${VOTES[up][0]}. This map is my whole plan. Every tile is one kind of day, and its colour is what my brain votes on it.`, "What does it say?", knew ? "cheer" : "happy");
     const exam = run.days.action.filter((_, i) => run.days.split[i] === "exam"), many = [0, 1, 2].map((vote) => exam.filter((one) => one === vote).length);
-    t.numbers(Object.fromEntries(VOTES.map(([name], vote) => [`${name}, nights in the exam`, count(many[vote])])));
+    t.numbers(Object.fromEntries(VOTES.map(([name], vote) => [`${name} nights`, count(many[vote])]))); t.look(`${map} The numbers count how often each word won in the ${count(exam.length)} nights of my exam.`);
     await t.next(`${planWords(plan)}${up === 0 && plan.down !== 0 ? " Quants call this following the trend." : ""}`, "Let me walk on it", "proud");
     t.numbers();
 

@@ -1,6 +1,7 @@
 // The real brain. Every line is part of a traced FlyWire neuron. It lights up when the model computes a higher firing rate
 // for that neuron than on a day without news, so you see what the news does. There are no decorative sparks.
 import * as THREE from "/assets/vendor/three.js";
+import { clamp } from "/assets/stage.js";
 
 const HUES = { input: "#3fd0ff", relay: "#6a35c8", gng: "#ffd23f", ips: "#7dffb0", sps: "#ff4668" };
 const WIDTH = 64;
@@ -25,6 +26,7 @@ const vertexShader = `
   uniform float rest;
   uniform float glow;
   uniform float selected;
+  uniform float finer;
   varying vec3 shade;
   void main() {
     int id = int(neuron + 0.5);
@@ -42,6 +44,7 @@ const vertexShader = `
       if (mark == 3) shade = vec3(1.0, 0.74, 0.16) * (0.4 + rate);
       if (abs(neuron - selected) < 0.5) shade = vec3(1.0) * (0.9 + rate);
     }
+    shade *= finer;
     gl_Position = projectionMatrix * view;
   }`;
 const fragmentShader = `
@@ -54,6 +57,27 @@ export async function loadBrain() {
     if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail || "The brain files could not be loaded.");
   }
   return new Brain(await metaResponse.json(), await shapeResponse.arrayBuffer(), await calmResponse.arrayBuffer());
+}
+
+// Joins little line pieces that lie in one row, as long as no point moves further than `tolerance`. Returns the ends of what is left.
+// A brain in a fly's head is small: there nobody can see the difference, and it saves up to five of six lines.
+export function simpler(points, tolerance) {
+  const ends = [], many = points.length / 6, near = tolerance * tolerance;
+  const fits = (first, last) => {
+    const a = first * 6, b = last * 6 + 3, dx = points[b] - points[a], dy = points[b + 1] - points[a + 1], dz = points[b + 2] - points[a + 2], long = dx * dx + dy * dy + dz * dz;
+    if (!long) return false;
+    for (let piece = first; piece < last; piece += 1) {
+      const at = piece * 6 + 3, x = points[at] - points[a], y = points[at + 1] - points[a + 1], z = points[at + 2] - points[a + 2], along = (x * dx + y * dy + z * dz) / long;
+      if (along < 0 || along > 1 || (x - along * dx) ** 2 + (y - along * dy) ** 2 + (z - along * dz) ** 2 > near) return false;
+    }
+    return true;
+  };
+  for (let from = 0, next = 1; next <= many; next += 1) {
+    const at = next * 6, goesOn = next < many && points[at] === points[at - 3] && points[at + 1] === points[at - 2] && points[at + 2] === points[at - 1];
+    if (goesOn && next - from < 24 && fits(from, next)) continue;
+    ends.push(from * 2, next * 2 - 1); from = next;
+  }
+  return Uint32Array.from(ends);
 }
 
 class Brain {
@@ -91,17 +115,27 @@ class Brain {
     this.markTexture = new THREE.DataTexture(this.marks, WIDTH, this.level.length / WIDTH, THREE.RedFormat);
     this.markTexture.unpackAlignment = 1; this.markTexture.needsUpdate = true;
 
-    const wires = new THREE.BufferGeometry();
-    wires.setAttribute("position", new THREE.BufferAttribute(this.points, 3));
-    wires.setAttribute("neuron", new THREE.BufferAttribute(this.owner, 1));
+    // The same lines three times: all of them, and joined for a smaller brain. `far` is how many pixels a unit may have at most.
+    const place = new THREE.BufferAttribute(this.points, 3), neuron = new THREE.BufferAttribute(this.owner, 1);
+    this.details = [[0, Infinity], [0.02, 40], [0.08, 10]].map(([tolerance, far]) => {
+      const lines = new THREE.BufferGeometry().setAttribute("position", place).setAttribute("neuron", neuron);
+      if (tolerance) lines.setIndex(new THREE.BufferAttribute(simpler(this.points, tolerance / meta.scale), 1));
+      return { lines, far };
+    }).reverse();
     this.material = new THREE.ShaderMaterial({
       vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { firing: { value: this.firing }, hues: { value: hueTexture }, marks: { value: this.markTexture }, rest: { value: 0.012 }, glow: { value: 0.5 }, selected: { value: -1 } },
+      uniforms: { firing: { value: this.firing }, hues: { value: hueTexture }, marks: { value: this.markTexture }, rest: { value: 0.012 }, glow: { value: 0.5 }, selected: { value: -1 }, finer: { value: 1 } },
     });
+    // The still points in a random order, so that the first few thousand of them already show the whole shape.
+    for (let i = meta.dots - 1, seed = 7; i > 0; i -= 1) {
+      seed = (seed * 16807) % 2147483647;
+      const a = i * 3, b = (seed % (i + 1)) * 3;
+      for (let part = 0; part < 3; part += 1) { const kept = dots[a + part]; dots[a + part] = dots[b + part]; dots[b + part] = kept; }
+    }
     const anatomy = new THREE.BufferGeometry();
     anatomy.setAttribute("position", new THREE.BufferAttribute(dots, 3));
     this.dust = new THREE.Points(anatomy, new THREE.PointsMaterial({ color: "#6a55d8", size: 1.3, sizeAttenuation: false, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
-    this.wires = new THREE.LineSegments(wires, this.material);
+    this.wires = new THREE.LineSegments(this.details.at(-1).lines, this.material);
     this.group = new THREE.Group();
     this.group.add(this.dust, this.wires);
     this.group.scale.setScalar(meta.scale);
@@ -110,6 +144,14 @@ class Brain {
     const inside = (wanted) => [...meta.neurons.layer.keys()].filter((id) => meta.neurons.layer[id] === wanted);
     this.parts = { eyes: inside("input"), middle: inside("relay"), neck: inside("output") };
     this.think(calm);
+  }
+
+  // Draw only as much as can be seen. `pixels` is how many of them one unit of the brain has on screen.
+  fit(pixels) { this.wires.geometry = this.details.find(({ far }) => pixels < far).lines; }
+  // The same for a cloud of still points: fewer of them, but each one brighter.
+  thin(dust, pixels, opacity) {
+    const all = this.meta.dots, some = Math.round(clamp(100 * pixels * pixels, 3000, all));
+    dust.geometry.setDrawRange(0, some); dust.material.opacity = Math.min(1, (opacity * all) / some);
   }
 
   // The middle of some neurons. `side` keeps only the left (-1) or the right (1) half.

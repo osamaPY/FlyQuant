@@ -217,6 +217,7 @@ th:first-child { text-align: left; padding-left: 0; } tr.star > * { font-weight:
   #panel.lab { gap: 9px; padding: 13px 12px 13px; } #panel.lab #talk { font-size: 18px; } #panel.lab #knobs label { grid-template-columns: auto 1fr auto; } #panel.lab #knobs label input { grid-column: auto; grid-row: auto; height: 36px; } #panel.lab #knobs output { font-size: 18px; } #panel.lab #pads button { min-height: 48px; }
   .sum { padding: 12px 13px 14px; } .rule { gap: 4px 24px; } .rule math { font-size: min(18px, 4.4vw); } .sum li math { font-size: min(16px, 4.1vw); } .sum li span, .sum dl { font-size: 16px; }
   #mind { bottom: 8px; width: calc(100vw - 16px); grid-template-columns: 1fr; gap: 11px; padding: 15px 15px 14px; border-radius: 24px; } #mind-day { font-size: 16px; } #mind-say { font-size: 19px; } .votes h3 { display: none; } .votes { gap: 3px; } .votes > div { padding: 2px 8px; font-size: 18px; } #mind-time { white-space: normal; line-height: 1.2; font-size: 16px; }
+  #mind:has(#mind-help:not([hidden])) :is(#mind-votes, #mind-time) { display: none; } /* the explanation must not cover what it explains */
   #mind-pads button { font-size: 16px; min-height: 44px; padding: 0 12px; } #mind-back { position: static; justify-self: end; min-height: 44px; } #neuron { padding: 18px 18px; }
   #prize { max-height: 34dvh; overflow: auto; } .word { padding: 10px 14px 11px; }
   #tags span { font-size: 16px; padding: 2px 8px; } #tags .big { font-size: 20px; padding: 3px 10px; }
